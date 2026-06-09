@@ -1,0 +1,39 @@
+# ── Android / Gradle build output ────────────────────────────────
+*.iml
+.gradle/
+build/
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+
+# ── IDE ──────────────────────────────────────────────────────────
+/.idea/
+/app/.idea/
+
+# ── OS ───────────────────────────────────────────────────────────
+.DS_Store
+
+# ── Per-machine config ───────────────────────────────────────────
+# Each developer sets their own SDK path. Copy local.properties.example
+# to local.properties and edit sdk.dir. NEVER commit local.properties:
+# it hard-codes one person's machine path and breaks everyone else's build.
+/local.properties
+gradle/gradle-daemon-jvm.properties
+
+# ── Firebase emulator artifacts, logs, node deps ─────────────────
+*.log
+firebase/functions/node_modules/
+firebase/functions/lib/
+firebase/functions/.runtimeconfig.json
+firebase/functions/.env
+firebase/functions/.env.*
+
+# ── AI workflow notes (not part of the deliverable) ──────────────
+CLAUDE.md
+
+# ── NOTE ─────────────────────────────────────────────────────────
+# google-services.json IS intentionally committed so the project builds
+# out-of-the-box for teammates. It is a Firebase *client* config for
+# project mapmate-69a2e; access is enforced by Firestore security rules
+# (firebase/firestore.rules), not by keeping this file secret.

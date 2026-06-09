@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "1006835342305",
+    "firebase_url": "https://mapmate-69a2e-default-rtdb.firebaseio.com",
+    "project_id": "mapmate-69a2e",
+    "storage_bucket": "mapmate-69a2e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1006835342305:android:87b9cef22a0192466210a0",
+        "android_client_info": {
+          "package_name": "com.mapmate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7e6nG5r4XlzuMNuHZOHwEA5nopfYvd_o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
