@@ -41,6 +41,7 @@ object RealModeMapper {
             distanceMeters = loc?.distanceMeters?.toInt(),
             isNearby = f.uid in nearbyIds,
             online = loc != null && !loc.isStale,
+            lastActiveAtMillis = f.lastActiveAtMillis,
             streakDays = f.streakDays,
             myPrecision = myPrecision,
         )

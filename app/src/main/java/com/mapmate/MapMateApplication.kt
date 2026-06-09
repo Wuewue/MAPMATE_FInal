@@ -2,6 +2,7 @@ package com.mapmate
 
 import android.app.Application
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
@@ -30,6 +31,7 @@ class MapMateApplication : Application() {
             // auth + firestore + storage use the default firebase app; functions is region-pinned
             // to match MapMateRepository (getInstance("asia-southeast1")) and the deployed region.
             FirebaseAuth.getInstance().useEmulator(host, 9099)
+            FirebaseDatabase.getInstance().useEmulator(host, 9000)
             FirebaseFirestore.getInstance().useEmulator(host, 8080)
             FirebaseFunctions.getInstance("asia-southeast1").useEmulator(host, 5001)
             FirebaseStorage.getInstance().useEmulator(host, 9199)

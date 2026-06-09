@@ -5,8 +5,8 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc",
-    "serve": "npm run build && cd ../.. && firebase emulators:start --only functions,firestore,storage --project mapmate-69a2e",
-    "deploy": "npm run build && cd ../.. && firebase deploy --only functions,firestore:rules,storage:rules --project mapmate-69a2e",
+    "serve": "npm run build && cd ../.. && firebase emulators:start --only functions,firestore,database,storage --project mapmate-69a2e",
+    "deploy": "npm run build && cd ../.. && firebase deploy --only functions,firestore:rules,database --project mapmate-69a2e",
     "seed": "node ../seed/seed.mjs"
   },
   "engines": {

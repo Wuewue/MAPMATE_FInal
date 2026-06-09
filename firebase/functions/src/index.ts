@@ -4,8 +4,8 @@ import {onSchedule} from "firebase-functions/v2/scheduler";
 import {initializeApp} from "firebase-admin/app";
 import {getAuth} from "firebase-admin/auth";
 import {getMessaging} from "firebase-admin/messaging";
+import {getDatabase} from "firebase-admin/database";
 import {
-  DocumentData,
   FieldValue,
   Timestamp,
   getFirestore,
@@ -21,6 +21,7 @@ setGlobalOptions({
 });
 
 const db = getFirestore();
+const rtdb = getDatabase();
 const auth = getAuth();
 const messaging = getMessaging();
 
@@ -348,10 +349,12 @@ export const updateFriendPrivacy = onCall(callableOptions, async (request) => {
   const uid = requireUid(request);
   const friendUid = readString(request.data.friendUid, "friendUid", 10, 128);
   const privacyMode = readPrivacyMode(request.data.privacyMode);
+  const liveLocation = privacyMode === "frozen" ?
+    asObject((await rtdb.ref(`liveLocations/${uid}`).get()).val()) :
+    {};
 
   await db.runTransaction(async (tx) => {
     const myRef = friendRef(uid, friendUid);
-    const liveRef = db.collection("liveLocations").doc(uid);
     const friend = await tx.get(myRef);
 
     if (friend.data()?.status !== "accepted") {
@@ -364,13 +367,11 @@ export const updateFriendPrivacy = onCall(callableOptions, async (request) => {
     };
 
     if (privacyMode === "frozen") {
-      const liveLocation = await tx.get(liveRef);
-      if (liveLocation.exists) {
-        const live = liveLocation.data() ?? {};
+      if (typeof liveLocation.lat === "number" && typeof liveLocation.lng === "number") {
         update.frozenLocation = {
-          lat: live.lat,
-          lng: live.lng,
-          accuracyMeters: live.accuracyMeters,
+          lat: liveLocation.lat,
+          lng: liveLocation.lng,
+          accuracyMeters: liveLocation.accuracyMeters,
           frozenAt: FieldValue.serverTimestamp(),
         };
       }
@@ -387,23 +388,17 @@ export const updateMyLocation = onCall(callableOptions, async (request) => {
   const lat = readNumber(request.data.lat, "lat", -90, 90);
   const lng = readNumber(request.data.lng, "lng", -180, 180);
 
-  await Promise.all([
-    db.collection("liveLocations").doc(uid).set({
-      lat,
-      lng,
-      accuracyMeters: readNumber(request.data.accuracyMeters, "accuracyMeters", 0, 5000),
-      speedMps: optionalNumber(request.data.speedMps, 0, 150),
-      headingDegrees: optionalNumber(request.data.headingDegrees, 0, 360),
-      transportMode: readTransportMode(request.data.transportMode),
-      isBackground: request.data.isBackground === true,
-      schema_version: LOCATION_SCHEMA_VERSION,
-      updatedAt: FieldValue.serverTimestamp(),
-    }, {merge: true}),
-    db.collection("users").doc(uid).set({
-      lastActiveAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    }, {merge: true}),
-  ]);
+  await rtdb.ref(`liveLocations/${uid}`).set({
+    lat,
+    lng,
+    accuracyMeters: readNumber(request.data.accuracyMeters, "accuracyMeters", 0, 5000),
+    speedMps: optionalNumber(request.data.speedMps, 0, 150),
+    headingDegrees: optionalNumber(request.data.headingDegrees, 0, 360),
+    transportMode: readTransportMode(request.data.transportMode),
+    isBackground: request.data.isBackground === true,
+    schema_version: LOCATION_SCHEMA_VERSION,
+    updatedAt: Date.now(),
+  });
 
   return {ok: true};
 });
@@ -519,10 +514,10 @@ export const getHomeMapFeed = onCall(callableOptions, async (request) => {
 
   const friends = await Promise.all(friendsSnap.docs.map(async (friendDoc) => {
     const friendUid = friendDoc.id;
-    const [profileDoc, privacyDoc, locationDoc, myOutboundDoc] = await Promise.all([
+    const [profileDoc, privacyDoc, locationSnap, myOutboundDoc] = await Promise.all([
       db.collection("users").doc(friendUid).get(),
       friendRef(friendUid, uid).get(),
-      db.collection("liveLocations").doc(friendUid).get(),
+      rtdb.ref(`liveLocations/${friendUid}`).get(),
       // caller's outbound toward this friend — what the friend can see of the caller
       friendRef(uid, friendUid).get(),
     ]);
@@ -554,12 +549,12 @@ export const getHomeMapFeed = onCall(callableOptions, async (request) => {
         status: profile.batteryStatus ?? "unknown",
         updatedAtMillis: timestampMillis(profile.batteryUpdatedAt),
       },
-      lastActiveAtMillis: timestampMillis(profile.lastActiveAt),
+      lastActiveAtMillis: timestampMillis(locationSnap.val()?.updatedAt) || timestampMillis(profile.lastActiveAt),
       location: buildVisibleLocation({
         viewerUid: uid,
         ownerUid: friendUid,
         visibility,
-        locationData: locationDoc.data(),
+        locationData: asObject(locationSnap.val()),
         frozenLocation: ownerPrivacy.frozenLocation,
         currentLat,
         currentLng,
@@ -779,19 +774,20 @@ export const setFriendVisibilityToMe = onCall(callableOptions, async (request) =
 });
 
 export const detectOffGridFriends = onSchedule("every 5 minutes", async () => {
-  const staleBefore = Timestamp.fromMillis(Date.now() - 10 * 60 * 1000);
+  const staleBeforeMillis = Date.now() - 10 * 60 * 1000;
   const suppressBeforeMillis = Date.now() - 60 * 60 * 1000;
-  const staleLocations = await db.collection("liveLocations")
-    .where("updatedAt", "<", staleBefore)
-    .limit(250)
+  const staleLocations = await rtdb.ref("liveLocations")
+    .orderByChild("updatedAt")
+    .endAt(staleBeforeMillis)
+    .limitToFirst(250)
     .get();
 
-  await Promise.all(staleLocations.docs.map(async (locationDoc) => {
-    const location = locationDoc.data();
+  const staleByUid = asObject(staleLocations.val());
+  await Promise.all(Object.entries(staleByUid).map(async ([ownerUid, rawLocation]) => {
+    const location = asObject(rawLocation);
     const lastAlertSentAt = timestampMillis(location.offGridAlertSentAt);
     if (lastAlertSentAt && lastAlertSentAt > suppressBeforeMillis) return;
 
-    const ownerUid = locationDoc.id;
     const visibleFriends = await db.collection("users").doc(ownerUid).collection("friends")
       .where("status", "==", "accepted")
       .get();
@@ -806,9 +802,9 @@ export const detectOffGridFriends = onSchedule("every 5 minutes", async () => {
       });
     }));
 
-    await locationDoc.ref.set({
-      offGridAlertSentAt: FieldValue.serverTimestamp(),
-    }, {merge: true});
+    await rtdb.ref(`liveLocations/${ownerUid}`).update({
+      offGridAlertSentAt: Date.now(),
+    });
   }));
 });
 
@@ -875,7 +871,7 @@ function buildVisibleLocation(input: {
   viewerUid: string;
   ownerUid: string;
   visibility: PrivacyMode;
-  locationData: DocumentData | undefined;
+  locationData: Record<string, any> | undefined;
   frozenLocation: unknown;
   currentLat: number | null;
   currentLng: number | null;
@@ -956,7 +952,13 @@ function pairId(a: string, b: string): string {
 }
 
 function timestampMillis(value: unknown): number {
-  return value instanceof Timestamp ? value.toMillis() : 0;
+  if (value instanceof Timestamp) return value.toMillis();
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
 }
 
 function initialsFromName(name: string): string {

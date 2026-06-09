@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "liveLocations": {
+      ".indexOn": ["updatedAt"],
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['lat', 'lng', 'accuracyMeters', 'updatedAt', 'schema_version']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('accuracyMeters').isNumber() && newData.child('accuracyMeters').val() >= 0 && newData.child('accuracyMeters').val() <= 5000 && newData.child('updatedAt').isNumber() && newData.child('schema_version').val() == 1"
+      }
+    },
+    ".read": false,
+    ".write": false
+  }
+}

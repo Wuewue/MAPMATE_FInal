@@ -48,6 +48,7 @@ data class FriendState(
     val distanceMeters: Int?,
     val isNearby: Boolean,
     val online: Boolean,
+    val lastActiveAtMillis: Long? = null,
     // consecutive days this friend has shared their location (0 = no streak yet)
     val streakDays: Int = 0,
     // caller's OUTBOUND mode toward this friend (module D ghost-mode setting, stored server-side)

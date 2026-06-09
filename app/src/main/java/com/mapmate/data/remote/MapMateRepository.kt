@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.storage.FirebaseStorage
@@ -14,12 +15,14 @@ import java.util.UUID
 
 class MapMateRepository(
     private val auth: FirebaseAuth,
+    private val database: FirebaseDatabase,
     private val functions: FirebaseFunctions,
     private val storage: FirebaseStorage,
     private val connectivityMonitor: ConnectivityMonitor,
 ) {
     constructor(context: Context) : this(
         auth = FirebaseAuth.getInstance(),
+        database = FirebaseDatabase.getInstance(),
         functions = FirebaseFunctions.getInstance("asia-southeast1"),
         storage = FirebaseStorage.getInstance(),
         connectivityMonitor = ConnectivityMonitor(context),
@@ -191,18 +194,37 @@ class MapMateRepository(
         ),
     )
 
-    suspend fun updateMyLocation(request: LocationUpdateRequest): Result<Unit> = callVoid(
-        functionName = "updateMyLocation",
-        payload = mapOf(
-            "lat" to request.lat,
-            "lng" to request.lng,
-            "accuracyMeters" to request.accuracyMeters,
-            "speedMps" to request.speedMps,
-            "headingDegrees" to request.headingDegrees,
-            "transportMode" to request.transportMode.wireValue,
-            "isBackground" to request.isBackground,
-        ),
-    )
+    suspend fun updateMyLocation(request: LocationUpdateRequest): Result<Unit> {
+        if (!connectivityMonitor.hasInternet()) {
+            return Result.failure(MapMateRemoteException(MapMateRemoteError.NoInternet))
+        }
+
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(MapMateRemoteException(MapMateRemoteError.Unauthorized))
+
+        return try {
+            database.reference
+                .child("liveLocations")
+                .child(uid)
+                .setValue(
+                    mapOf(
+                        "lat" to request.lat,
+                        "lng" to request.lng,
+                        "accuracyMeters" to request.accuracyMeters,
+                        "speedMps" to request.speedMps,
+                        "headingDegrees" to request.headingDegrees,
+                        "transportMode" to request.transportMode.wireValue,
+                        "isBackground" to request.isBackground,
+                        "schema_version" to 1,
+                        "updatedAt" to System.currentTimeMillis(),
+                    ).withoutNullValues(),
+                )
+                .await()
+            Result.success(Unit)
+        } catch (exception: Exception) {
+            Result.failure(MapMateRemoteException(MapMateRemoteError.Unknown(exception.message), exception))
+        }
+    }
 
     suspend fun updateBatteryStatus(
         batteryPercent: Int,
