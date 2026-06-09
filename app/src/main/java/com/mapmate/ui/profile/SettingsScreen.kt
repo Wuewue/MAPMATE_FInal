@@ -326,7 +326,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 SegmentedControl(
-                    selected = toSegment(f.precision),
+                    selected = toSegment(f.myPrecision),
                     onSelect = { onSetPrivacy(f.id, it) },
                 )
                 Spacer(Modifier.height(8.dp))

@@ -62,33 +62,39 @@ fun OsmMap(
         }
     }
 
-    val autoFitDone = remember { mutableStateOf(false) }
     val selfMarkerCache = remember { mutableMapOf<SelfMarkerKey, Bitmap>() }
     val friendMarkerCache = remember { mutableMapOf<FriendMarkerKey, Bitmap>() }
 
-    LaunchedEffect(friends) {
-        if (!autoFitDone.value && friends.isNotEmpty()) {
-            autoFitDone.value = true
-            val points = mutableListOf<GeoPoint>()
+    // auto-fit the map to include self + every friend who currently has a VISIBLE location.
+    // keyed on the SET of located friends (their uids) plus whether self has a fix — NOT on raw
+    // coordinates — so the map re-frames when a friend comes online or goes offline (e.g. a far
+    // friend finally streams a location through), but does NOT yank the view on every 3s
+    // position tick. the old one-shot `autoFitDone` latch fired before any friend location had
+    // arrived, so far friends were never framed.
+    val locatedFriendsKey = friends
+        .filter { it.precision != Precision.HIDDEN && it.renderLat != null && it.renderLng != null }
+        .map { it.id }
+        .sorted()
+        .joinToString(",")
+    LaunchedEffect(locatedFriendsKey, selfLatLng != null) {
+        val points = mutableListOf<GeoPoint>()
 
-            friends.forEach { f ->
-                val lat = f.renderLat ?: return@forEach
-                val lng = f.renderLng ?: return@forEach
-                if (f.precision != Precision.HIDDEN) points += GeoPoint(lat, lng)
-            }
+        friends.forEach { f ->
+            val lat = f.renderLat ?: return@forEach
+            val lng = f.renderLng ?: return@forEach
+            if (f.precision != Precision.HIDDEN) points += GeoPoint(lat, lng)
+        }
 
-            val self = SelfLocationState.location.value
-            if (self != null) points += GeoPoint(self.first, self.second)
+        selfLatLng?.let { points += GeoPoint(it.first, it.second) }
 
-            if (points.size >= 2) {
-                val bbox = BoundingBox.fromGeoPoints(points)
-                mapView.zoomToBoundingBox(bbox, false, 120)
-                val clamped = mapView.zoomLevelDouble.coerceIn(11.0, 17.0)
-                mapView.controller.setZoom(clamped)
-            } else if (points.size == 1) {
-                mapView.controller.setZoom(15.0)
-                mapView.controller.setCenter(points.first())
-            }
+        if (points.size >= 2) {
+            val bbox = BoundingBox.fromGeoPoints(points)
+            mapView.zoomToBoundingBox(bbox, false, 120)
+            val clamped = mapView.zoomLevelDouble.coerceIn(11.0, 17.0)
+            mapView.controller.setZoom(clamped)
+        } else if (points.size == 1) {
+            mapView.controller.setZoom(15.0)
+            mapView.controller.setCenter(points.first())
         }
     }
 
